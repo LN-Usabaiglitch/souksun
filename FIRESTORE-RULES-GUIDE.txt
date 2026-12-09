@@ -1,0 +1,30 @@
+ตัวอย่างส่วนเพิ่มเติม Rules — ไม่ใช่ Rules ทั้งไฟล์
+ไม่ควรเผยแพร่บนฐานข้อมูลลูกค้าจริงถ้าไม่ได้รับอนุญาตให้บุคคลภายนอกเข้าถึง
+Anonymous สามารถสมัครได้โดยบุคคลภายนอกทุกคน ไม่ได้จำกัดเฉพาะผู้มีลิงก์
+
+หากเจ้าของข้อมูลยืนยันการเปิดสิทธิ์ดังกล่าวและสำรองข้อมูลเรียบร้อยแล้ว
+ให้ผู้ดูแล Firebase ตรวจ Rules เดิมก่อน และเพิ่มเฉพาะเงื่อนไขที่จำเป็น
+ภายใน match /databases/{database}/documents { ... } เท่านั้น
+ห้ามลบ Rules เดิม ห้ามแทนที่ทั้งไฟล์
+
+function souksanAnonymous() {
+  return request.auth != null &&
+    request.auth.token.firebase.sign_in_provider == 'anonymous';
+}
+match /customers/{id} {
+  allow read, create, update: if souksanAnonymous();
+}
+match /config/app {
+  allow read, create, update: if souksanAnonymous();
+}
+match /souksan_recorders/{id} {
+  allow read, create, update: if souksanAnonymous();
+}
+// ตัวเลือกนี้อาจเปิดข้อมูลพนักงานเดิม ไม่แนะนำถ้ามีข้อมูลส่วนบุคคล
+// ถ้าไม่เพิ่ม เว็บยังสร้างชื่อผู้บันทึกใหม่ได้ตามปกติ
+// match /staff/{id} { allow read: if souksanAnonymous(); }
+
+หมายเหตุ: Rules เป็น OR กับ Rules เดิม; ถ้า Rules เดิมมี match อื่นที่เปิดสิทธิ์อยู่
+ตัวอย่างนี้ไม่สามารถปิดสิทธิ์นั้นได้ และไม่รับประกันความปลอดภัย
+หากต้องการใช้งานภายในบริษัทเท่านั้น ควรใช้การยืนยันตัวตนจริงหรือระบบอนุมัติอุปกรณ์
+ก่อนให้สิทธิ์อ่านและเขียนข้อมูลลูกค้า ใช้ Rules simulator ทดสอบก่อน Publish
