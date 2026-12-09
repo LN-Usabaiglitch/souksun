@@ -1,4 +1,4 @@
-// Shared Firebase project — keep unchanged for shared records.
+// Shared Firebase project — same project, separate collections.
 export const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCkdmglm_iIWmzFvbekGoyff_4QeIBAhbM",
   authDomain: "usb1-a6129.firebaseapp.com",

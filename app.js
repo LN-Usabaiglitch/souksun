@@ -904,7 +904,7 @@ function reportLogo(){
     const im=new Image(); let done=false;
     const fin=v=>{if(!done){done=true;_logo=v;res(v);}};
     im.onload=()=>fin(im); im.onerror=()=>fin(null);
-    im.src="logo-white.png"; setTimeout(()=>fin(null),4000);
+    im.src="logo-white.png?v=logo4"; setTimeout(()=>fin(null),4000);
   });
 }
 /* ຕັດຂໍ້ຄວາມໃຫ້ພໍດີຊ່ອງ ແລ້ວໃສ່ “…” (ບໍ່ຕັດສະຫຼະອອກຈາກພະຍັນຊະນະ) */
