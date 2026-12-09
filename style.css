@@ -453,3 +453,15 @@ code{font-size:12px;background:var(--line-2);padding:1px 5px;border-radius:4px;w
 .sale-summary{margin:12px 0}.sale-summary .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sale-summary .hint{margin-top:8px}
 #range-fields .input{width:100%;min-width:0}.sidefoot{font-weight:700}
 @media(max-width:840px){.pill.navy{font-size:14px}.pill.white{font-size:13px;padding:6px}.hlogo{height:56px}.userbox{max-width:50%}}
+
+/* V3 date selection and share caption */
+.date-multi-toggle{display:flex;align-items:center;gap:9px;font-weight:700;margin:8px 0 12px;cursor:pointer}
+.date-multi-toggle input,.date-tick input{accent-color:#16255a;width:18px;height:18px}
+.date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:10px 0;max-width:500px}
+.date-tick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 2px;border:1px solid #d9dde6;border-radius:8px;cursor:pointer;background:#fff;color:#16255a;font-weight:700}
+.date-tick:has(input:checked){background:#e9efff;border-color:#16255a}
+.date-selected{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.date-chip{font:inherit;font-size:12px;background:#edf1fa;color:#16255a;border:1px solid #c8d2e7;border-radius:8px;padding:6px 9px;cursor:pointer}
+.date-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px;margin:12px 0}
+.date-counts>div{display:flex;justify-content:space-between;gap:5px;border:1px solid #dce1eb;border-radius:8px;padding:8px;font-size:12px}
+#exText{white-space:pre-wrap;resize:vertical;min-height:100px}

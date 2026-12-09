@@ -18,14 +18,16 @@ function events(history){
 function sum(events){return events.reduce((a,e)=>({soldPlots:a.soldPlots+e.sale,reservedPlots:a.reservedPlots+e.reserve,unknown:a.unknown+e.unknown}),{soldPlots:0,reservedPlots:0,unknown:0});}
 export function plotTotals(history){return sum(events(history));}
 export function quantityText(p){return `ຂາຍ ${p.soldPlots} ຕອນ · ຈອງ ${p.reservedPlots} ຕອນ${p.unknown?' · ຍອດເກົ່າບໍ່ລະບຸຈຳນວນ':''}`;}
-export function periodData(items,timeline,from,to,project,projOf,who,noProject){
+export function periodData(items,timeline,from,to,project,projOf,who,noProject,selectedDates=null){
   const all=[], by=new Map(), activity=[];
+  const selected=selectedDates?new Set(selectedDates):null;
+  const includesDate=d=>!!d&&d>=from&&d<=to&&(!selected||selected.has(d));
   const byOf=i=>i._by||i.by;
   for(const it of items){
     if(it.deleted)continue;
-    const h=timeline(it), e=events(h).filter(x=>x.d&&x.d>=from&&x.d<=to&&(!project||(project===noProject?!(Array.isArray(x.pj)?x.pj:projOf(it)).length:(Array.isArray(x.pj)?x.pj:projOf(it)).includes(project))));
+    const h=timeline(it), e=events(h).filter(x=>includesDate(x.d)&&(!project||(project===noProject?!(Array.isArray(x.pj)?x.pj:projOf(it)).length:(Array.isArray(x.pj)?x.pj:projOf(it)).includes(project))));
     if(!e.length)continue;
-    const last=e.at(-1), totals=sum(e), first=h[0]?.d||it.date, fresh=first>=from&&first<=to;
+    const last=e.at(-1), totals=sum(e), first=h[0]?.d||it.date, fresh=includesDate(first);
     const row={...it,status:last.st||'open',_by:last.by||it.by,_first:first,_visit:h.findIndex(x=>x.d===last.d&&x.t===last.t)+1,_new:fresh,_note:last.n||'',_reportDate:last.d,_plots:totals};
     if(Array.isArray(last.pj))row.projects=last.pj;
     all.push(row);
@@ -40,4 +42,14 @@ export function periodData(items,timeline,from,to,project,projOf,who,noProject){
   const fresh=all.filter(r=>r._new),upd=all.filter(r=>!r._new), totals=sum(activity);
   const users=[...by.values()].map(u=>({em:u.em,name:u.name,n:u.ids.size,sold:u.soldIds.size,soldPlots:u.soldPlots,reservedPlots:u.reservedPlots})).sort((a,b)=>b.n-a.n);
   return {all,fresh,upd,users,byOf,...totals,sold:all.filter(r=>r._plots.soldPlots>0||r._plots.unknown).length,nop:all.filter(i=>i.nophone||!String(i.phone||'').replace(/\D/g,'')).length};
+}
+
+export function selectedPeriodData(items,timeline,dates,projOf,who,noProject){
+  const days=[...new Set(dates)].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const D=periodData(items,timeline,days[0]||"9999-12-31",days.at(-1)||"0000-01-01",null,projOf,who,noProject,days);
+  const counts=days.map(d=>({date:d,count:periodData(items,timeline,d,d,null,projOf,who,noProject).all.length}));
+  return {...D,days,counts,d:days[0]||""};
+}
+export function shareCaption(period,total,counts=[]){
+  return ["ລາຍງານລູກຄ້າ — SOUKSAN PROPERTY",period,...counts.map(x=>`ວັນທີ ${x.date}: ລູກຄ້າ ${x.count} ຄົນ`),...(counts.length===1?[]:[`ລູກຄ້າລວມ (ບໍ່ນັບຊ້ຳ): ${total} ຄົນ`])].filter(Boolean).join("\n");
 }

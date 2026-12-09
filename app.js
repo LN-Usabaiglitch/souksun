@@ -10,7 +10,7 @@ let PROJECTS = [];
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously, setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { periodData, quantityText, plotTotals, eventKind } from "./report-model.js?v=1";
+import { periodData, quantityText, plotTotals, eventKind, selectedPeriodData, shareCaption } from "./report-model.js?v=3";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection,
          addDoc, setDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp,
          arrayUnion, arrayRemove }
@@ -785,48 +785,52 @@ function renderSummary(){
 }
 
 /* ══════════ ສະຫຼຸບລາຍວັນ ══════════ */
-function dayKeys(){
-  const set=new Set();
-  items.filter(i=>!i.deleted).forEach(i=>{ if(i.date)set.add(i.date); if(i.lastDate)set.add(i.lastDate);
-    timeline(i).forEach(e=>{ if(e.d) set.add(e.d); }); });
-  set.add(today());
-  return [...set].sort().reverse();
-}
-function fillDays(){
-  const el=$("#d-day"); if(!el) return;
-  const keep=el.value, ks=dayKeys();
-  el.innerHTML=ks.map(k=>`<option value="${k}">${k}</option>`).join("");
-  el.value=ks.includes(keep)?keep:(ks[0]||today());
-}
-/* ລູກຄ້າຂອງມື້: ໃໝ່ (ບັນທຶກມື້ນັ້ນ) + ເບີເກົ່າທີ່ຕິດຕໍ່ມາອີກໃນມື້ນັ້ນ */
-/* ໃຊ້ປະຫວັດ: ລູກຄ້າທີ່ມີການຕິດຕໍ່ໃນມື້ນັ້ນ + ສະຖານະ “ຂອງມື້ນັ້ນ” (ບໍ່ແມ່ນສະຖານະລ່າສຸດ)
-   ເຊັ່ນ ມັດຈຳ 21 → ປິດການຂາຍ 22: ມື້ 21 ສະແດງ “ມັດຈຳ”, ມື້ 22 ສະແດງ “ປິດຍອດ · ລູກຄ້າເກົ່າຈາກ 21” */
+let pickedDates=new Set();
+const dateInput=$("#d-day"); dateInput.value=today();
+const multiMode=()=>$("#d-multi").checked;
+function chosenDates(){return multiMode()?[...pickedDates].sort():[dateInput.value||today()];}
 function dayData(d){return {...periodData(alive(),timeline,d,d,null,projOf,who,NOPROJ),d};}
+function chosenData(){return selectedPeriodData(alive(),timeline,chosenDates(),projOf,who,NOPROJ);}
+function datePeriod(D){return D.days.length===1?"ວັນທີ "+D.days[0]:`ເລືອກ ${D.days.length} ວັນ`;}
+function drawDatePicker(){
+  $("#d-multi-panel").classList.toggle("hide",!multiMode());
+  if(!multiMode())return;
+  const m=(dateInput.value||today()).slice(0,7), [y,n]=m.split("-").map(Number);
+  const count=new Date(y,n,0).getDate();
+  $("#d-date-grid").innerHTML=Array.from({length:count},(_,i)=>{
+    const day=String(i+1).padStart(2,"0"),d=m+"-"+day;
+    return `<label class="date-tick"><input type="checkbox" data-date="${d}" ${pickedDates.has(d)?"checked":""}><span>${i+1}</span></label>`;
+  }).join("");
+  $("#d-selected").innerHTML=chosenDates().map(d=>`<button type="button" class="date-chip" data-remove-date="${d}">${d} ×</button>`).join("")||"ກະລຸນາເລືອກວັນທີ";
+}
 function renderDaily(){
-  if(!$("#d-day")) return;
-  fillDays();
-  const D=dayData($("#d-day").value);
+  if(!dateInput.value)dateInput.value=today();
+  drawDatePicker();
+  const D=chosenData();
   showSales("#d-sales",D);
   $("#d-total").innerHTML=nPeople(D.all.length);
-  $("#d-caption").textContent=D.d===today()?"ລູກຄ້າໃນມື້ນີ້":"ລູກຄ້າວັນທີ "+D.d;
+  $("#d-caption").textContent=D.days.length===1&&D.d===today()?"ລູກຄ້າໃນມື້ນີ້":"ລູກຄ້າ · "+datePeriod(D);
+  $("#d-counts").classList.toggle("hide",!multiMode());
+  $("#d-counts").innerHTML=D.counts.map(x=>`<div><span>${x.date}</span><b>${x.count} ຄົນ</b></div>`).join("");
   $("#d-new").innerHTML=nPeople(D.fresh.length);
   $("#d-upd").innerHTML=nPeople(D.upd.length);
   $("#d-sold").innerHTML=nPeople(D.sold);
   $("#d-nop").innerHTML=nPeople(D.nop);
-  const B=breakdowns(D.all), tot=D.all.length, none="ບໍ່ມີຂໍ້ມູນໃນວັນທີນີ້";
+  const B=breakdowns(D.all),tot=D.all.length,none="ບໍ່ມີຂໍ້ມູນໃນວັນທີທີ່ເລືອກ";
   $("#d-status").innerHTML=barsHTML(B.st,tot,none);
   $("#d-proj").innerHTML=barsHTML(B.pj,tot,none)+(B.multi?MULTI_NOTE:"");
   $("#d-source").innerHTML=barsHTML(B.sr,tot,none);
-  $("#d-list").innerHTML=D.all.length
-    ?D.all.map(it=>custRow(it,{noDate:true,by:D.byOf(it),old:it._new?null:{first:it._first,visit:it._visit}})).join("")
-    :`<div class="empty">${none}</div>`;
-  const el=$("#d-day");
-  $("#d-prev").disabled=el.selectedIndex>=el.options.length-1;
-  $("#d-next").disabled=el.selectedIndex<=0;
+  $("#d-list").innerHTML=D.all.length?D.all.map(it=>custRow(it,{noDate:D.days.length===1,by:D.byOf(it),old:it._new?null:{first:it._first,visit:it._visit}})).join(""):`<div class="empty">${none}</div>`;
+  $("#btnDayPdf").disabled=$("#btnDayImg").disabled=!D.days.length;
 }
-$("#d-day").addEventListener("change",renderDaily);
-$("#d-prev").onclick=()=>{const el=$("#d-day");const i=el.selectedIndex;if(i<el.options.length-1){el.selectedIndex=i+1;renderDaily();}};
-$("#d-next").onclick=()=>{const el=$("#d-day");const i=el.selectedIndex;if(i>0){el.selectedIndex=i-1;renderDaily();}};
+function shiftDate(n){const d=new Date((dateInput.value||today())+"T12:00:00");d.setDate(d.getDate()+n);dateInput.value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;renderDaily();}
+dateInput.addEventListener("change",renderDaily);
+$("#d-prev").onclick=()=>shiftDate(-1);
+$("#d-next").onclick=()=>shiftDate(1);
+$("#d-multi").onchange=()=>{if(multiMode())pickedDates=new Set([dateInput.value||today()]);renderDaily();};
+$("#d-date-grid").onchange=e=>{const x=e.target;if(!x.dataset.date)return;if(x.checked){if(pickedDates.size>=31){x.checked=false;toast("ເລືອກໄດ້ສູງສຸດ 31 ວັນ");return;}pickedDates.add(x.dataset.date);}else pickedDates.delete(x.dataset.date);renderDaily();};
+$("#d-selected").onclick=e=>{const b=e.target.closest("[data-remove-date]");if(b){pickedDates.delete(b.dataset.removeDate);renderDaily();}};
+$("#d-reset").onclick=()=>{pickedDates=new Set([dateInput.value||today()]);renderDaily();};
 
 function fillSumProjects(){
   const el=$("#s-project"); if(!el) return;
@@ -929,11 +933,11 @@ const nowStamp=()=>{const d=new Date();return today()+" "+pad(d.getHours())+":"+
 /* ── ຂໍ້ມູນລາຍງານ (ໃຊ້ຕົວກັ່ນຕອງດຽວກັບໜ້າຈໍ) ── */
 function reportData(kind){
   if(kind==="day"){
-    const D=dayData($("#d-day").value);
-    return {kind,title:"ລາຍງານລູກຄ້າປະຈຳວັນ",period:"ວັນທີ "+D.d,sub:"",file:"SOUKSAN-daily-"+D.d,
+    const D=chosenData();
+    return {kind:D.days.length===1?kind:"multi",title:"ລາຍງານລູກຄ້າປະຈຳວັນ",period:datePeriod(D),sub:"",file:"SOUKSAN-daily-"+D.d+(D.days.length>1?"-"+D.days.length+"days":""),counts:D.counts,
       tiles:[["ລູກຄ້າທັງໝົດ",D.all.length,C_NAVY],["ລູກຄ້າໃໝ່",D.fresh.length,"#2B4C7E"],["ລູກຄ້າເກົ່າກັບມາ",D.upd.length,C_MUTED],
              ["ຕອນຂາຍ",D.soldPlots,"#2E6B4C","ຕອນ"],["ຕອນຈອງ",D.reservedPlots,C_ORANGE,"ຕອນ"],["ບໍ່ມີເບີໂທ",D.nop,"#8A6D3B"]],
-      rows:D.all,B:breakdowns(D.all),users:D.users,gone:[],byOf:D.byOf,day:D.d,unknown:D.unknown};
+      rows:D.all,B:breakdowns(D.all),users:D.users,gone:[],byOf:D.byOf,day:D.days.length===1?D.d:null,unknown:D.unknown};
   }
   const S=monthScope();
   const pjAll=S.pj==="all";
@@ -1060,6 +1064,7 @@ function signBlock(){return {type:"sign",h:176,draw:(x,y)=>{
 function reportBlocks(R,logo,forImage){
   const tot=R.rows.length;
   const out=[heroBlock(R,logo),tilesBlock(R)];
+  if(R.counts?.length>1){out.push(sectionBlock("ລູກຄ້າແຕ່ລະວັນ"));for(const c of R.counts)out.push(noteBlock(`ວັນທີ ${c.date}  —  ລູກຄ້າ ${c.count} ຄົນ`));out.push(noteBlock("ຍອດລວມລູກຄ້າບໍ່ນັບຊ້ຳ"));}
   if(R.unknown)out.push(noteBlock(`ຂໍ້ມູນເກົ່າ ${R.unknown} ເຫດການຂາຍບໍ່ມີຈຳນວນຕອນ — ບໍ່ນຳມາລວມ`));
   const multi=R.B.multi?"ລູກຄ້າ 1 ຄົນ ເລືອກໄດ້ຫຼາຍໂຄງການ — ລວມເປີເຊັນອາດເກີນ 100%":"";
   const staff=R.users.map((u,i)=>({label:u.name,n:u.n,color:PALETTE[i%PALETTE.length],right:`${u.n} ຄົນ · ຂາຍ ${u.soldPlots} ຕອນ`}));
@@ -1193,6 +1198,7 @@ const canShareFile=f=>{try{return !!(navigator.share&&navigator.canShare&&naviga
 let exState=null, reportBusy=false;
 async function makeReport(kind,fmt){
   if(reportBusy||!connected) return;
+  if(kind==="day"&&!chosenDates().length){toast("ກະລຸນາເລືອກວັນທີ");return;}
   if(kind!=="day"&&!monthScope().valid){toast("ກວດວັນທີກ່ອນ");return;}
   const btn=$(kind==="day"?(fmt==="pdf"?"#btnDayPdf":"#btnDayImg"):(fmt==="pdf"?"#btnMonPdf":"#btnMonImg"));
   const label=btn.innerHTML;
@@ -1205,7 +1211,7 @@ async function makeReport(kind,fmt){
     const name=R.file+"."+fmt;
     let file;
     try{ file=new File([out.blob],name,{type:out.blob.type}); }catch(_){ file=out.blob; }
-    openExport({file,name,fmt,previews:out.previews,title:R.title+" · "+R.period+(R.sub?" · "+R.sub:"")});
+    openExport({file,name,fmt,previews:out.previews,title:R.title+" · "+R.period+(R.sub?" · "+R.sub:""),caption:shareCaption(R.period+(R.sub?" · "+R.sub:""),R.rows.length,R.counts||[])});
   }catch(e){ console.error(e); toast("ສ້າງລາຍງານບໍ່ໄດ້: "+((e&&e.message)||e)); }
   reportBusy=false; btn.disabled=false; btn.innerHTML=label;
 }
@@ -1222,7 +1228,8 @@ function openExport(st){
   $("#exImg").src=st.previews[0];
   const kb=Math.max(1,Math.round(st.file.size/1024));
   $("#exMeta").innerHTML=`<b>${esc(st.title)}</b><br><span class="num">${esc(st.name)} · ${kb>=1024?(kb/1024).toFixed(1)+" MB":kb+" KB"}${st.fmt==="pdf"?" · "+st.previews.length+" ໜ້າ":""}</span>`;
-  const touch=isTouch(), share=touch&&canShareFile(st.file);
+  $("#exText").value=st.caption;
+  const touch=isTouch(), share=canShareFile(st.file);
   $("#btnExShare").classList.toggle("hide",!share);
   $("#btnExDown").classList.toggle("orange",!share);
   $("#btnExDown").classList.toggle("ghost",share);
@@ -1240,8 +1247,13 @@ function exDownload(){
 }
 $("#btnExShare").onclick=async()=>{
   if(!exState) return;
-  try{ await navigator.share({files:[exState.file],title:exState.title}); }
+  try{ await navigator.share({files:[exState.file],text:exState.caption}); }
   catch(e){ if(e&&e.name==="AbortError") return; exDownload(); }
+};
+$("#btnExCopy").onclick=async()=>{
+  if(!exState)return;
+  try{await navigator.clipboard.writeText(exState.caption);toast("ຄັດລອກແລ້ວ");}
+  catch(_){const t=$("#exText");t.focus();t.select();t.setSelectionRange(0,t.value.length);try{if(document.execCommand("copy"))toast("ຄັດລອກແລ້ວ");else toast("ກົດຄັດລອກຂໍ້ຄວາມ");}catch(e){toast("ກົດຄັດລອກຂໍ້ຄວາມ");}}
 };
 $("#btnExDown").onclick=exDownload;
 $("#btnExPrint").onclick=()=>{

@@ -13,6 +13,14 @@
 <meta property="og:locale" content="lo_LA">
 <meta property="og:title" content="ສະຖິຕິລູກຄ້າ — ບໍລິສັດ ສຸກສັນອະສັງຫາລິມະຊັບ ຈໍາກັດຜູ້ດຽວ">
 <meta property="og:description" content="ບັນທຶກ ຕິດຕາມ ແລະ ສະຫຼຸບຍອດລູກຄ້າ ໂຄງການດິນຈັດສັນ">
+<meta property="og:url" content="https://ln-usabaiglitch.github.io/souksun/">
+<meta property="og:image" content="https://ln-usabaiglitch.github.io/souksun/share-preview-v3.jpg">
+<meta property="og:image:secure_url" content="https://ln-usabaiglitch.github.io/souksun/share-preview-v3.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Souksan Property — Customer reporting">
+<meta name="twitter:image" content="https://ln-usabaiglitch.github.io/souksun/share-preview-v3.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ສະຖິຕິລູກຄ້າ — ບໍລິສັດ ສຸກສັນອະສັງຫາລິມະຊັບ ຈໍາກັດຜູ້ດຽວ">
 <meta name="twitter:description" content="ບັນທຶກ ຕິດຕາມ ແລະ ສະຫຼຸບຍອດລູກຄ້າ ໂຄງການດິນຈັດສັນ">
@@ -27,7 +35,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=Souksan-2">
+<link rel="stylesheet" href="style.css?v=Souksan-3">
 </head>
 <body>
 
@@ -171,9 +179,17 @@
           <p class="eyebrow">ສະຫຼຸບລາຍວັນ</p>
           <div class="filters daynav">
             <button class="btn ghost" type="button" id="d-prev" aria-label="ມື້ກ່ອນ">‹</button>
-            <select class="input num" id="d-day" aria-label="ວັນທີ"></select>
+            <input class="input num" id="d-day" type="date" aria-label="ວັນທີ">
             <button class="btn ghost" type="button" id="d-next" aria-label="ມື້ຖັດໄປ">›</button>
           </div>
+          <label class="date-multi-toggle"><input type="checkbox" id="d-multi"> ເລືອກຫຼາຍວັນ</label>
+          <div id="d-multi-panel" class="hide">
+            <p class="hint">ເລືອກວັນທີຕາມຕ້ອງການ (ສູງສຸດ 31 ວັນ) · ປ່ຽນເດືອນດ້ວຍປະຕິທິນດ້ານເທິງ</p>
+            <div id="d-date-grid" class="date-grid"></div>
+            <div id="d-selected" class="date-selected"></div>
+            <button class="btn ghost" type="button" id="d-reset">ເລືອກສະເພາະວັນທີດ້ານເທິງ</button>
+          </div>
+          <div id="d-counts" class="date-counts hide"></div>
           <div class="bignum"><b class="num" id="d-total">0</b><span id="d-caption">ລູກຄ້າໃນມື້ນີ້</span></div>
           <div class="stats">
             <div class="stat open"><b class="num" id="d-new">0</b><span>ລູກຄ້າໃໝ່</span></div>
@@ -291,6 +307,9 @@
   <h3 id="exTitle">ລາຍງານພ້ອມແລ້ວ</h3>
   <div class="expv"><img id="exImg" alt="ຕົວຢ່າງລາຍງານ"></div>
   <p class="exmeta" id="exMeta"></p>
+  <label class="f"><span>ຂໍ້ຄວາມລາຍງານ (WhatsApp)</span><textarea id="exText" class="input" rows="4" readonly></textarea></label>
+  <button class="btn ghost" type="button" id="btnExCopy">ຄັດລອກຂໍ້ຄວາມ</button>
+  <p class="hint">ຖ້າ WhatsApp ບໍ່ສະແດງຂໍ້ຄວາມພ້ອມຮູບ ໃຫ້ຄັດລອກແລ້ວວາງໃນກຸ່ມ.</p>
   <p class="hint hide" id="exHint">ຫຼື ກົດຄ້າງທີ່ຮູບດ້ານເທິງ ແລ້ວເລືອກ “ບັນທຶກຮູບ”</p>
   <button class="btn orange" type="button" id="btnExShare">📤 ແຊຣ໌ / ບັນທຶກລົງເຄື່ອງ</button>
   <div style="height:8px"></div>
@@ -305,6 +324,6 @@
 <div class="toast" id="toast"></div>
 <div id="sheetprint"></div>
 
-<script type="module" src="app.js?v=Souksan-2"></script>
+<script type="module" src="app.js?v=Souksan-3"></script>
 </body>
 </html>
