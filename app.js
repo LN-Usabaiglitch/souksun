@@ -26,14 +26,13 @@ if (FIREBASE_CONFIG.apiKey.startsWith("PASTE")){ $("#setup").classList.add("on")
 const app  = initializeApp(FIREBASE_CONFIG,"souksan-property");
 const auth = getAuth(app);
 const db   = initializeFirestore(app,{ localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
-const COL   = collection(db,"customers");
-const STAFF = collection(db,"staff");
+const COL   = collection(db,"souksan_customers");
 const RECORDERS = collection(db,"souksan_recorders");
-const CFG   = doc(db,"config","app");
+const CFG   = doc(db,"souksan_config","app");
 
-let items=[], staff=[], unsub=null, unsubStaff=null, unsubCfg=null;
+let items=[], staff=[], unsub=null, unsubCfg=null;
 let editId=null, addStatus="open", editStatus="open", listFilter="all", addSource="", editSource="";
-let manager=true, recorders=[], legacyStaff=[], selectedRecorder=LS.get("souksan_recorder")||"", connected=false, unsubRecorders=null;
+let manager=true, recorders=[], selectedRecorder=LS.get("souksan_recorder")||"", connected=false, unsubRecorders=null;
 const staffOf=e=>staff.find(x=>(x.email||"").toLowerCase()===(e||"").toLowerCase())||null;
 const picOf=e=>"";
 const actor=()=>selectedRecorder;
@@ -487,7 +486,7 @@ $("#btnAdd").onclick=async()=>{
       if(src) patch.source=src;
       if(typedName){const p=parseName(typedName,dup.autoNum);patch.name=p.name;patch.autoNum=p.autoNum;}
       if(note) patch.note=(dup.note?dup.note+"\n":"")+dt+" — "+note;
-      await updateDoc(doc(db,"customers",dup.id),patch);
+      await updateDoc(doc(COL,dup.id),patch);
       toast("ລູກຄ້າເກົ່າ (ຈາກ "+firstDay+") — ບັນທຶກການຕິດຕໍ່ວັນທີ "+dt+" ແລ້ວ ✓");
     }else{
       const {name,autoNum}=parseName(typedName,nextNum());
@@ -602,7 +601,7 @@ $("#e-hist").addEventListener("click",async e=>{
   const patch={history:hist,lastDate:(last&&last.d)||cur.date,lastBy:last?.by||cur.by,...audit()};
   if(wasLast&&last&&last.st) patch.status=last.st;
   try{
-    await updateDoc(doc(db,"customers",editId),patch);
+    await updateDoc(doc(COL,editId),patch);
     Object.assign(cur,patch);
     if(patch.status){ editStatus=patch.status; fillStatusSel("#e-status",editStatus,{withAdd:true}); }
     renderHist(cur); toast("ລຶບອອກຈາກປະຫວັດແລ້ວ");
@@ -635,7 +634,7 @@ $("#btnSave").onclick=async()=>{
       patch.history=Array.isArray(cur.history)&&cur.history.length?arrayUnion(entry):[...timeline(cur).map(e=>({d:e.d,st:e.st||null,by:e.by||null,t:e.t||0})),entry];
       if(dt>=(cur.lastDate||cur.date||"")){patch.lastDate=dt;patch.lastBy=actor();patch.status=editStatus;}
     }
-    await updateDoc(doc(db,"customers",editId),patch);
+    await updateDoc(doc(COL,editId),patch);
     closeSheet();toast("ແກ້ໄຂແລ້ວ ✓");
   }catch(e){showErr("#editerr",e);}
   b.disabled=false;
@@ -646,7 +645,7 @@ $("#btnDel").onclick=async()=>{
     if(cur.deleted)return;
     {
       if(!confirm("ຢືນຢັນລຶບ? ລາຍການຈະຍັງສະແດງເປັນສີແດງ ພ້ອມຊື່ຜູ້ລຶບ"))return;
-      await updateDoc(doc(db,"customers",editId),{deleted:true,deletedBy:actor(),deletedAt:serverTimestamp(),...audit()});
+      await updateDoc(doc(COL,editId),{deleted:true,deletedBy:actor(),deletedAt:serverTimestamp(),...audit()});
       toast("ລຶບແລ້ວ — ບັນທຶກຜູ້ລຶບໄວ້");
     }
     closeSheet();
@@ -654,7 +653,7 @@ $("#btnDel").onclick=async()=>{
 };
 $("#btnRestore").onclick=async()=>{
   if(!editId||!needRecorder())return;
-  try{await updateDoc(doc(db,"customers",editId),{deleted:false,deletedBy:null,deletedAt:null,...audit()});
+  try{await updateDoc(doc(COL,editId),{deleted:false,deletedBy:null,deletedAt:null,...audit()});
     closeSheet();toast("ກູ້ຄືນແລ້ວ ✓");}catch(e){showErr("#editerr",e);}
 };
 
@@ -670,13 +669,13 @@ function fillMonths(sel){
 }
 
 /* ══════════ ສະຫຼຸບ: ແຖບ “ລາຍເດືອນ” / “ລາຍວັນ” ══════════ */
-let sumMode=LS.get("usb_summode")==="day"?"day":"month";
+let sumMode=LS.get("souksan_summode")==="day"?"day":"month";
 function setSumMode(m){
   sumMode=m==="day"?"day":"month";
   [...$("#sumtabs").querySelectorAll("button[data-m]")].forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.m===sumMode)));
   $("#sum-month").classList.toggle("hide",sumMode!=="month");
   $("#sum-day").classList.toggle("hide",sumMode!=="day");
-  LS.set("usb_summode",sumMode);
+  LS.set("souksan_summode",sumMode);
 }
 $("#sumtabs").addEventListener("click",e=>{const b=e.target.closest("button[data-m]");if(b)setSumMode(b.dataset.m);});
 setSumMode(sumMode);
@@ -1347,7 +1346,7 @@ $("#btnSaveBanner").onclick=async()=>{
     toast("ບັນທຶກໝາຍເຫດແລ້ວ ✓");}catch(e){toast("ບັນທຶກບໍ່ໄດ້: "+e.code);}
 };
 function refreshRecorders(){
-  staff=[...legacyStaff.filter(r=>typeof r.email==="string"&&r.email),...recorders.filter(r=>typeof r.name==="string"&&r.name).map(r=>({...r,email:r.name,isRecorder:true}))];
+  staff=[...recorders.filter(r=>typeof r.name==="string"&&r.name).map(r=>({...r,email:r.name,isRecorder:true}))];
   const sel=$("#recorder"), active=staff.filter(s=>s.active!==false&&s.email);
   sel.innerHTML='<option value="">ເລືອກຊື່</option>'+active.map(s=>`<option value="${esc(s.email)}">${esc(s.name||s.email.split("@")[0])}</option>`).join("");
   if(active.some(s=>s.email===selectedRecorder))sel.value=selectedRecorder;else sel.value="";
@@ -1371,7 +1370,6 @@ onAuthStateChanged(auth,async user=>{
  if(unsub)return;
  let ready=new Set();const mark=k=>{ready.add(k);if(ready.size===3&&!connected){connected=true;showApp();refreshRecorders();}};
  unsub=onSnapshot(query(COL,orderBy("date","desc")),snap=>{items=snap.docs.map(d=>({id:d.id,...d.data()}));renderAll();mark("customers");},connectionError);
- unsubStaff=onSnapshot(STAFF,snap=>{legacyStaff=snap.docs.map(d=>({id:d.id,...d.data()}));refreshRecorders();},()=>{legacyStaff=[];refreshRecorders();});
  unsubRecorders=onSnapshot(RECORDERS,snap=>{recorders=snap.docs.map(d=>({id:d.id,...d.data()}));refreshRecorders();mark("recorders");},connectionError);
  unsubCfg=onSnapshot(CFG,d=>{
       const c=d.data()||{};
