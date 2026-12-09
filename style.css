@@ -465,3 +465,6 @@ code{font-size:12px;background:var(--line-2);padding:1px 5px;border-radius:4px;w
 .date-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px;margin:12px 0}
 .date-counts>div{display:flex;justify-content:space-between;gap:5px;border:1px solid #dce1eb;border-radius:8px;padding:8px;font-size:12px}
 #exText{white-space:pre-wrap;resize:vertical;min-height:100px}
+
+#recorder-dialog::backdrop{background:rgba(16,25,52,.65)}
+#sum-month .overview>.stats{grid-template-columns:repeat(3,minmax(0,1fr))}

@@ -32,11 +32,37 @@ const CFG   = doc(db,"souksan_config","app");
 
 let items=[], staff=[], unsub=null, unsubCfg=null;
 let editId=null, addStatus="open", editStatus="open", listFilter="all", addSource="", editSource="";
-let manager=true, recorders=[], selectedRecorder=LS.get("souksan_recorder")||"", connected=false, unsubRecorders=null;
+let recorders=[], selectedRecorder="", connected=false, unsubRecorders=null;
+const RECORDER_TTL=5*60*1000;
+let recorderUntil=0, recorderVersion=0;
+// Never inherit a previous person's selection on reload.
+try{localStorage.removeItem("souksan_recorder");}catch(_){}
 const staffOf=e=>staff.find(x=>(x.email||"").toLowerCase()===(e||"").toLowerCase())||null;
 const picOf=e=>"";
-const actor=()=>selectedRecorder;
-const needRecorder=()=>{if(!connected){toast("ຖານຂໍ້ມູນຍັງບໍ່ພ້ອມ");return false;}if(!actor()||!staff.some(s=>s.email===actor()&&s.active!==false)){toast("ກະລຸນາເລືອກຜູ້ບັນທຶກ");$("#recorder").focus();return false;}return true;};
+function setRecorder(name){
+  selectedRecorder=name||""; recorderUntil=selectedRecorder?Date.now()+RECORDER_TTL:0; recorderVersion++;
+  $("#recorder").value=selectedRecorder;
+  if(exState){closeEx();clearExport();}
+}
+function expireRecorder(){
+  if(selectedRecorder&&(Date.now()>=recorderUntil||!staff.some(s=>s.email===selectedRecorder&&s.active!==false))){
+    setRecorder("");return true;
+  }return false;
+}
+const actor=()=>{expireRecorder();return selectedRecorder;};
+function askRecorder(){
+  const d=$("#recorder-dialog"), sel=$("#recorder-pick");
+  sel.innerHTML=$("#recorder").innerHTML;sel.value="";
+  if(!d.open)d.showModal();
+}
+const needRecorder=()=>{
+  if(!connected){toast("ຖານຂໍ້ມູນຍັງບໍ່ພ້ອມ");return false;}
+  if(!actor()){toast("ກະລຸນາເລືອກຊື່ຜູ້ບັນທຶກກ່ອນ");askRecorder();return false;}return true;
+};
+function sameRecorder(version){
+  if(!needRecorder())return false;
+  if(version!==recorderVersion){toast("ກະລຸນາກົດດຳເນີນການໃໝ່");return false;}return true;
+}
 const audit=()=>({recorderUid:auth.currentUser.uid,recorderName:who(actor())});
 /* ── ໄອຄອນຄົນ (ສີດຳ) ໃຊ້ແທນຕົວອັກສອນຫຍໍ້ ── */
 const PERSON=`<svg class="ico-p" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12.2a5.1 5.1 0 1 0 0-10.2 5.1 5.1 0 0 0 0 10.2Zm0 1.9c-4.5 0-8.2 2.3-8.2 5.1V22h16.4v-2.8c0-2.8-3.7-5.1-8.2-5.1Z"/></svg>`;
@@ -428,6 +454,7 @@ function readQuantity(prefix,st,previous){
   if(q>0&&!k) throw new Error("ເລືອກສະຖານະຈອງ ຫຼື ປິດຍອດຂາຍກ່ອນ");
   if(k&&k!==eventKind(previous)&&q===0) throw new Error("ກະລຸນາໃສ່ຈຳນວນຕອນທີ່ຈອງ / ຂາຍ");
   if(q>0&&k===eventKind(previous)&&!confirm("ບັນທຶກຈຳນວນໃໝ່ເພີ່ມຈາກຍອດເກົ່າ? ຖ້າເປັນການຕິດຕໍ່ທົ່ວໄປ ໃຫ້ໃສ່ 0")) throw new Error("ຍົກເລີກການບັນທຶກ");
+  if(!needRecorder())throw new Error("ເລືອກຜູ້ບັນທຶກກ່ອນ");
   return {q,kind:q>0?k:"",...audit()};
 }
 
@@ -444,7 +471,7 @@ function resetAddForm(){
 }
 
 $("#btnAdd").onclick=async()=>{
-  if(!needRecorder())return;
+  if(!needRecorder())return;const version=recorderVersion;
   const noPhone=$("#a-nophone").checked;
   const phone=noPhone?"":$("#a-phone").value.trim();
   if(!noPhone){
@@ -462,10 +489,12 @@ $("#btnAdd").onclick=async()=>{
     if(pSt){addStatus=pSt;addStatusTouched=true;}
     const pSrc=await pendingPick("source","#a-source","#a-source-new");
     if(pSrc) addSource=pSrc;
+    if(!sameRecorder(version))throw new Error("ເລືອກຊື່ແລ້ວກົດບັນທຶກໃໝ່");
     const src=addSource||"";
     const dup=noPhone?null:findByPhone(phone);
     const effective=dup&&!addStatusTouched?(dup.status||"open"):addStatus;
     const qty=readQuantity("a",effective,dup?.status);
+    if(!sameRecorder(version))throw new Error("ເລືອກຊື່ແລ້ວກົດບັນທຶກໃໝ່");
     if(qty.q>0&&projs.length>1)throw new Error("ເລືອກ 1 ໂຄງການຕໍ່ລາຍການຈອງ / ຂາຍ");
     if(dup){
       /* ── ເບີຊ້ຳ: ອັບເດດແຖວເກົ່າ ບໍ່ເພີ່ມໃໝ່ ──
@@ -513,7 +542,7 @@ function renderList(){
   const q=$("#q").value.trim(),mk=$("#m-month").value;
   const inM=it=>!mk||mk==="all"||timeline(it).some(e=>(e.d||"").startsWith(mk));
   $("#m-count").innerHTML=nPeople(alive().filter(inM).length);
-  const rows=items.filter(it=>inM(it)&&matches(it,q)&&(listFilter==="all"||(!it.deleted&&it.status===listFilter)));
+  const rows=alive().filter(it=>inM(it)&&matches(it,q)&&(listFilter==="all"||it.status===listFilter));
   $("#list").innerHTML=rows.length?rows.map(it=>{
     const lb=labelOf(it);
     const cls=it.deleted?"gone":statusClass(it.status||"open");
@@ -534,22 +563,8 @@ document.addEventListener("click",e=>{
 });
 
 function openRec(id){
-  const it=items.find(x=>x.id===id);if(!it)return;
+  const it=alive().find(x=>x.id===id);if(!it)return;
   editId=id;$("#editerr").classList.remove("on");
-  if(it.deleted&&!manager){
-    $("#sheetTitle").textContent="ລາຍການນີ້ຖືກລຶບແລ້ວ";
-    $("#editForm").classList.add("hide");$("#viewOnly").classList.remove("hide");
-    $("#roBox").innerHTML=`
-      <div><span>ຊື່</span><b>${esc(labelOf(it))}</b></div>
-      <div><span>ເບີໂທ</span><b class="num">${esc(it.phone||"")}</b></div>
-      <div><span>ໂຄງການ</span><b>${esc(projText(it)||NOPROJ)}</b></div>
-      <div><span>ເຫັນໂຄສະນາຈາກ</span><b>${esc(it.source||NOSRC)}</b></div>
-      <div><span>ວັນທີ</span><b class="num">${esc(it.date||"")}</b></div>
-      <div><span>ເພີ່ມໂດຍ</span><b>${esc(who(it.by))}</b></div>
-      <div><span style="color:var(--red)">ຖືກລຶບໂດຍ</span><b style="color:var(--red)">${esc(who(it.deletedBy))}</b></div>
-      ${histText(it)?`<div><span>ປະຫວັດ</span><b class="num">${esc(histText(it))}</b></div>`:""}`;
-    $("#sheet").classList.add("on");return;
-  }
   $("#sheetTitle").textContent="ແກ້ໄຂຂໍ້ມູນລູກຄ້າ";
   $("#viewOnly").classList.add("hide");$("#editForm").classList.remove("hide");
   editStatus=it.status||"open";
@@ -570,8 +585,7 @@ function openRec(id){
   renderHist(it);
   $("#roMeta").innerHTML=`<div><span>ເພີ່ມໂດຍ</span><b>${esc(who(it.by))}</b></div>
     ${it.deleted?`<div><span style="color:var(--red)">ຖືກລຶບໂດຍ</span><b style="color:var(--red)">${esc(who(it.deletedBy))}</b></div>`:""}`;
-  $("#btnRestore").classList.toggle("hide",!(manager&&it.deleted));
-  $("#btnDel").classList.toggle("hide",!!it.deleted);
+  $("#btnDel").classList.remove("hide");
   $("#btnDel").textContent="ລຶບ";
   $("#sheet").classList.add("on");
 }
@@ -590,10 +604,11 @@ function renderHist(it){
 $("#e-hist").addEventListener("click",async e=>{
   const b=e.target.closest("[data-delh]"); if(!b||!editId||!needRecorder()) return;
   const cur=items.find(x=>x.id===editId); if(!cur||!Array.isArray(cur.history)) return;
-  const t=+b.dataset.delh, d=b.dataset.d;
+  const version=recorderVersion;const t=+b.dataset.delh, d=b.dataset.d;
   const hist=cur.history.slice();
   const idx=hist.findIndex(x=>(x.t||0)===t&&x.d===d); if(idx<0) return;
   if(!confirm(`ລຶບການຕິດຕໍ່ວັນທີ ${d} ອອກຈາກປະຫວັດ?\n(ໃຊ້ເມື່ອບັນທຶກຜິດ)`)) return;
+  if(!sameRecorder(version))return;
   const before=timeline(cur), wasLast=before[before.length-1].d===d&&(before[before.length-1].t||0)===t;
   hist.splice(idx,1);
   const after=timeline({...cur,history:hist,lastDate:null});
@@ -612,7 +627,7 @@ $("#btnCancel").onclick=closeSheet;$("#btnCloseRo").onclick=closeSheet;
 $("#sheet").addEventListener("click",e=>{if(e.target===$("#sheet"))closeSheet();});
 
 $("#btnSave").onclick=async()=>{
-  if(!editId||!needRecorder())return;const cur=items.find(x=>x.id===editId);
+  if(!editId||!needRecorder())return;const version=recorderVersion;const cur=items.find(x=>x.id===editId);if(!cur||cur.deleted)return;
   const {name,autoNum}=parseName($("#e-name").value,isAuto(cur)?cur.autoNum:nextNum());
   const eNo=$("#e-nophone").checked;
   const ePh=eNo?"":$("#e-phone").value.trim();
@@ -623,8 +638,10 @@ $("#btnSave").onclick=async()=>{
   try{
     const pSt=await pendingPick("status","#e-status","#e-status-new"); if(pSt) editStatus=pSt;
     const pSrc=await pendingPick("source","#e-source","#e-source-new"); if(pSrc) editSource=pSrc;
+    if(!sameRecorder(version))throw new Error("ເລືອກຊື່ແລ້ວກົດບັນທຶກໃໝ່");
     const projs=chipsValue("#e-projects","#e-project-other");
     const dt=getDate("#e-y","#e-m","#e-d"), qty=readQuantity("e",editStatus,cur.status);
+    if(!sameRecorder(version))throw new Error("ເລືອກຊື່ແລ້ວກົດບັນທຶກໃໝ່");
     if(qty.q>0&&projs.length>1)throw new Error("ເລືອກ 1 ໂຄງການຕໍ່ລາຍການຈອງ / ຂາຍ");
     const patch={phone:ePh,nophone:eNo,name,autoNum,projects:projs,project:projs.length?projs.join(", "):NOPROJ,source:editSource||"",note:$("#e-note").value.trim(),updatedAt:serverTimestamp(),...audit()};
     if(qty.q>0){patch.projects=[...new Set([...projOf(cur),...projs])];patch.project=patch.projects.join(", ")||NOPROJ;}
@@ -640,25 +657,20 @@ $("#btnSave").onclick=async()=>{
   b.disabled=false;
 };
 $("#btnDel").onclick=async()=>{
-  if(!editId||!needRecorder())return;const cur=items.find(x=>x.id===editId);
-  try{
-    if(cur.deleted)return;
-    {
-      if(!confirm("ຢືນຢັນລຶບ? ລາຍການຈະຍັງສະແດງເປັນສີແດງ ພ້ອມຊື່ຜູ້ລຶບ"))return;
-      await updateDoc(doc(COL,editId),{deleted:true,deletedBy:actor(),deletedAt:serverTimestamp(),...audit()});
-      toast("ລຶບແລ້ວ — ບັນທຶກຜູ້ລຶບໄວ້");
-    }
-    closeSheet();
-  }catch(e){showErr("#editerr",e);}
-};
-$("#btnRestore").onclick=async()=>{
   if(!editId||!needRecorder())return;
-  try{await updateDoc(doc(COL,editId),{deleted:false,deletedBy:null,deletedAt:null,...audit()});
-    closeSheet();toast("ກູ້ຄືນແລ້ວ ✓");}catch(e){showErr("#editerr",e);}
+  const id=editId, version=recorderVersion, cur=alive().find(x=>x.id===id);
+  if(!cur)return;
+  if(!confirm("ລຶບລູກຄ້າ "+labelOf(cur)+" ແບບຖາວອນ?\nປະຫວັດ ແລະ ຍອດຈອງ/ຂາຍຂອງລາຍການນີ້ຈະຖືກລຶບ ແລະ ກູ້ຄືນບໍ່ໄດ້."))return;
+  if(!sameRecorder(version))return;
+  const b=$("#btnDel");b.disabled=true;
+  try{
+    await deleteDoc(doc(COL,id));
+    closeSheet();toast("ລຶບຖາວອນແລ້ວ ✓");
+  }catch(e){showErr("#editerr",e);}finally{b.disabled=false;}
 };
 
 function monthKeys(){
-  const s=new Set(items.flatMap(i=>timeline(i).map(e=>(e.d||"").slice(0,7))).filter(Boolean));
+  const s=new Set(alive().flatMap(i=>timeline(i).map(e=>(e.d||"").slice(0,7))).filter(Boolean));
   const d=new Date();s.add(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`);
   return [...s].sort().reverse();
 }
@@ -738,8 +750,7 @@ function monthScope(){
   const valid=!!from&&!!to&&from<=to;
   const inP=it=>pj==="all"||(pj===NOPROJ?!projOf(it).length:projOf(it).includes(pj));
   const D=periodData(alive(),timeline,valid?from:"9999-12-31",valid?to:"0000-01-01",pj==="all"?null:pj,projOf,who,NOPROJ);
-  const gone=valid?items.filter(i=>i.deleted&&i.date>=from&&i.date<=to&&inP(i)):[];
-  return {...D,mk,pj,from,to,valid,gone,rows:D.all,open:D.all.filter(r=>r.status==="open").length,period:mk==="all"?"ທຸກເດືອນ":mk==="range"?from+" — "+to:"ເດືອນ "+mk};
+  return {...D,mk,pj,from,to,valid,rows:D.all,open:D.all.filter(r=>r.status==="open").length,period:mk==="all"?"ທຸກເດືອນ":mk==="range"?from+" — "+to:"ເດືອນ "+mk};
 }
 function showSales(sel,D){
   const u=D.unknown?`<p class="hint">ຂໍ້ມູນເກົ່າ: ${D.unknown} ເຫດການຂາຍບໍ່ມີຈຳນວນຕອນ — ບໍ່ນຳມາລວມ</p>`:"";
@@ -756,7 +767,6 @@ function renderSummary(){
   $("#s-total").innerHTML=nPeople(total);
   $("#s-sold").innerHTML=nPeople(S.sold);
   $("#s-open").innerHTML=nPeople(S.open);
-  $("#s-del").innerHTML=nPeople(S.gone.length);
 
   const B=breakdowns(rows);
   $("#bystatus").innerHTML=barsHTML(B.st,total);
@@ -776,12 +786,7 @@ function renderSummary(){
       <span class="sub num">ເພີ່ມ ${u.n} ຄົນ · ຂາຍໄດ້ ${u.soldPlots} ຕອນ · ຈອງ ${u.reservedPlots} ຕອນ</span></span></div>`;
   }).join(""):`<div class="empty">ບໍ່ມີຂໍ້ມູນ</div>`;
 
-  /* ── ລາຍການທີ່ຍົກເລີກ ── */
-  $("#deleted").innerHTML=S.gone.length?S.gone.map(it=>`
-    <button class="item gone" data-id="${it.id}">${tagHTML(it.by,"gone")}
-      <span class="meta"><span class="nm">ຊື່ລູກຄ້າ: ${esc(labelOf(it))}</span><span class="ph num">ເບີ ${esc(fmtPhone(it.phone))}</span>
-      <span class="sub warn">ຍົກເລີກໂດຍ ${esc(who(it.deletedBy))}</span></span>
-      <span class="dt num">${esc(it.date||"")}</span></button>`).join(""):`<div class="empty">ບໍ່ມີລາຍການທີ່ຍົກເລີກ</div>`;
+
 }
 
 /* ══════════ ສະຫຼຸບລາຍວັນ ══════════ */
@@ -836,7 +841,7 @@ function fillSumProjects(){
   const el=$("#s-project"); if(!el) return;
   const keep=el.value;
   const set=new Set(PROJECTS); let none=false;
-  items.forEach(i=>{const p=projOf(i); if(!p.length) none=true; p.forEach(x=>set.add(x));});
+  alive().forEach(i=>{const p=projOf(i); if(!p.length) none=true; p.forEach(x=>set.add(x));});
   const present=[...set]; if(none) present.push(NOPROJ);
   el.innerHTML=`<option value="all">ທຸກໂຄງການ</option>`+present.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join("");
   el.value=(keep&&(keep==="all"||present.includes(keep)))?keep:"all";
@@ -937,7 +942,7 @@ function reportData(kind){
     return {kind:D.days.length===1?kind:"multi",title:"ລາຍງານລູກຄ້າປະຈຳວັນ",period:datePeriod(D),sub:"",file:"SOUKSAN-daily-"+D.d+(D.days.length>1?"-"+D.days.length+"days":""),counts:D.counts,
       tiles:[["ລູກຄ້າທັງໝົດ",D.all.length,C_NAVY],["ລູກຄ້າໃໝ່",D.fresh.length,"#2B4C7E"],["ລູກຄ້າເກົ່າກັບມາ",D.upd.length,C_MUTED],
              ["ຕອນຂາຍ",D.soldPlots,"#2E6B4C","ຕອນ"],["ຕອນຈອງ",D.reservedPlots,C_ORANGE,"ຕອນ"],["ບໍ່ມີເບີໂທ",D.nop,"#8A6D3B"]],
-      rows:D.all,B:breakdowns(D.all),users:D.users,gone:[],byOf:D.byOf,day:D.days.length===1?D.d:null,unknown:D.unknown};
+      rows:D.all,B:breakdowns(D.all),users:D.users,byOf:D.byOf,day:D.days.length===1?D.d:null,unknown:D.unknown};
   }
   const S=monthScope();
   const pjAll=S.pj==="all";
@@ -945,9 +950,8 @@ function reportData(kind){
     sub:"ໂຄງການ: "+(pjAll?"ທຸກໂຄງການ":S.pj),
     file:"SOUKSAN-"+(S.mk==="range"?S.from+"_"+S.to:S.mk)+(pjAll?"":"-"+(PROJECTS.indexOf(S.pj)+1||"x")),
     tiles:[["ລູກຄ້າທັງໝົດ",S.rows.length,C_NAVY],["ຕອນຂາຍ",S.soldPlots,"#2E6B4C","ຕອນ"],["ຕອນຈອງ",S.reservedPlots,C_ORANGE,"ຕອນ"],["ຜູ້ສົນໃຈ",S.open,"#2B4C7E"],
-           ["ບໍ່ມີເບີໂທ",S.nop,C_MUTED],["ຍົກເລີກ (ພິມເບີຜິດ)",S.gone.length,"#B3261E"]],
-    rows:S.rows,B:breakdowns(S.rows),users:S.users,byOf:S.byOf,unknown:S.unknown,
-    gone:S.gone.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||""))};
+           ["ບໍ່ມີເບີໂທ",S.nop,C_MUTED]],
+    rows:S.rows,B:breakdowns(S.rows),users:S.users,byOf:S.byOf,unknown:S.unknown};
 }
 
 /* ── ກ່ອງກຣາຟແທ່ງ ── */
@@ -985,13 +989,13 @@ function tableCols(kind){
     :[{k:"i",t:"#",w:52},{k:"date",t:"ວັນທີ",w:120},{k:"name",t:"ລູກຄ້າ",w:196},{k:"phone",t:"ເບີໂທ",w:150},
       {k:"status",t:"ສະຖານະ",w:160},{k:"proj",t:"ໂຄງການ",w:180},{k:"src",t:"ເຫັນຈາກ",w:120},{k:"by",t:"ຜູ້ບັນທຶກ",w:134}];
 }
-const GONE_COLS=[{t:"#",w:52},{t:"ວັນທີ",w:120},{t:"ລູກຄ້າ",w:196},{t:"ເບີໂທ",w:150},{t:"ໝາຍເຫດ",w:594}];
+
 function heroBlock(R,logo){return {type:"hero",h:252,draw:(x,y)=>{
   x.fillStyle=C_ORANGE; x.fillRect(0,y,RW,220);
   x.fillStyle=C_NAVY; x.fillRect(0,y,RW,10);
   let tx=RM;
   if(logo){const lh=128, lw=logo.width*lh/logo.height; x.drawImage(logo,RM,y+48,lw,lh); tx=RM+lw+30;}
-  const me=auth.currentUser?who(actor()):"";
+  const me=R.reporter;
   const st="ພິມ "+nowStamp();
   x.font=rf(19,400); const rw=Math.min(300,Math.max(x.measureText(st).width,me?x.measureText("ໂດຍ "+me).width:0));
   txt(x,st,RW-RM,y+62,rf(19,400),"#fff","right");
@@ -1047,12 +1051,6 @@ function rowBlock(R,cols,it,i){
   if(ht){ const hx=RM+cols[0].w+10; txt(x,"ປະຫວັດ: "+ht,hx,y+58,rf(16,400),C_MUTED,"left",RW-RM-hx-10); }
   x.fillStyle="#E4E4DF"; x.fillRect(RM,y+H-1,RW-2*RM,1);
 }};}
-function goneRow(it){return {type:"row",h:44,draw:(x,y)=>{
-  x.fillStyle="#FBEAE8"; x.fillRect(RM,y,RW-2*RM,44);
-  const vals=["–",it.date||"",labelOf(it),fmtPhone(it.phone),"ຍົກເລີກໂດຍ "+who(it.deletedBy)+" · ບັນທຶກໂດຍ "+who(it.by)];
-  let cx=RM; GONE_COLS.forEach((c,k)=>{txt(x,vals[k],cx+10,y+29,rf(19,400),"#B3261E","left",c.w-20); cx+=c.w;});
-  x.fillStyle="#EBC9C5"; x.fillRect(RM,y+43,RW-2*RM,1);
-}};}
 function noteBlock(t,color){return {type:"note",h:58,draw:(x,y)=>txt(x,t,RM+10,y+38,rf(20,400),color||C_MUTED,"left",RW-2*RM-20)};}
 function signBlock(){return {type:"sign",h:176,draw:(x,y)=>{
   const cx=RW-RM-200;
@@ -1079,13 +1077,6 @@ function reportBlocks(R,logo,forImage){
     const lim=forImage?Math.min(tot,IMG_MAX_ROWS):tot;
     for(let i=0;i<lim;i++) out.push(rowBlock(R,cols,R.rows[i],i));
     if(lim<tot) out.push(noteBlock(`… ແລະ ອີກ ${tot-lim} ຄົນ — ກົດ “ບັນທຶກ PDF” ເພື່ອເບິ່ງລາຍຊື່ຄົບ`,C_ORANGE));
-  }
-  if(R.gone.length){
-    out.push(sectionBlock(`ລາຍການທີ່ຍົກເລີກ (ພິມເບີຜິດ) — ${R.gone.length} ລາຍການ`));
-    out.push(theadBlock(GONE_COLS));
-    const lim=forImage?Math.min(R.gone.length,10):R.gone.length;
-    for(let i=0;i<lim;i++) out.push(goneRow(R.gone[i]));
-    if(lim<R.gone.length) out.push(noteBlock(`… ແລະ ອີກ ${R.gone.length-lim} ລາຍການ`));
   }
   if(!forImage) out.push(signBlock());
   return out;
@@ -1197,7 +1188,8 @@ const isTouch=()=>{try{return matchMedia("(pointer:coarse)").matches||/Android|i
 const canShareFile=f=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}));}catch(_){return false;}};
 let exState=null, reportBusy=false;
 async function makeReport(kind,fmt){
-  if(reportBusy||!connected) return;
+  if(reportBusy||!needRecorder()) return;
+  const version=recorderVersion, reporter=who(actor());
   if(kind==="day"&&!chosenDates().length){toast("ກະລຸນາເລືອກວັນທີ");return;}
   if(kind!=="day"&&!monthScope().valid){toast("ກວດວັນທີກ່ອນ");return;}
   const btn=$(kind==="day"?(fmt==="pdf"?"#btnDayPdf":"#btnDayImg"):(fmt==="pdf"?"#btnMonPdf":"#btnMonImg"));
@@ -1206,12 +1198,14 @@ async function makeReport(kind,fmt){
   try{
     await reportFonts();
     const logo=await reportLogo();
-    const R=reportData(kind);
+    if(!sameRecorder(version))throw new Error("ເລືອກຊື່ແລ້ວສ້າງລາຍງານໃໝ່");
+    const R={...reportData(kind),reporter};
     const out=fmt==="pdf"?await renderPdf(R,logo):await renderPng(R,logo);
+    if(!sameRecorder(version)){out.previews.forEach(u=>URL.revokeObjectURL(u));throw new Error("ເລືອກຊື່ແລ້ວສ້າງລາຍງານໃໝ່");}
     const name=R.file+"."+fmt;
     let file;
     try{ file=new File([out.blob],name,{type:out.blob.type}); }catch(_){ file=out.blob; }
-    openExport({file,name,fmt,previews:out.previews,title:R.title+" · "+R.period+(R.sub?" · "+R.sub:""),caption:shareCaption(R.period+(R.sub?" · "+R.sub:""),R.rows.length,R.counts||[])});
+    openExport({file,name,fmt,version,reporter,previews:out.previews,title:R.title+" · "+R.period+(R.sub?" · "+R.sub:""),caption:shareCaption(R.period+(R.sub?" · "+R.sub:""),R.rows.length,R.counts||[])+"\nຜູ້ລາຍງານ: "+reporter});
   }catch(e){ console.error(e); toast("ສ້າງລາຍງານບໍ່ໄດ້: "+((e&&e.message)||e)); }
   reportBusy=false; btn.disabled=false; btn.innerHTML=label;
 }
@@ -1237,8 +1231,12 @@ function openExport(st){
   $("#exHint").classList.toggle("hide",!(touch&&st.fmt==="png"));
   $("#exsheet").classList.add("on");
 }
+function validExport(){
+  if(!needRecorder())return false;
+  if(!exState||exState.version!==recorderVersion){toast("ກະລຸນາສ້າງລາຍງານໃໝ່");return false;}return true;
+}
 function exDownload(){
-  if(!exState) return;
+  if(!validExport()) return;
   if(!exState.dl) exState.dl=URL.createObjectURL(exState.file);
   const a=document.createElement("a");
   a.href=exState.dl; a.download=exState.name; a.rel="noopener";
@@ -1246,21 +1244,21 @@ function exDownload(){
   toast(isTouch()?"ກຳລັງບັນທຶກ — ເບິ່ງໃນແອັບ Files / ດາວໂຫຼດ":"ດາວໂຫຼດແລ້ວ — ເບິ່ງໃນໂຟນເດີ Downloads");
 }
 $("#btnExShare").onclick=async()=>{
-  if(!exState) return;
+  if(!validExport()) return;
   try{ await navigator.share({files:[exState.file],text:exState.caption}); }
   catch(e){ if(e&&e.name==="AbortError") return; exDownload(); }
 };
 $("#btnExCopy").onclick=async()=>{
-  if(!exState)return;
+  if(!validExport())return;
   try{await navigator.clipboard.writeText(exState.caption);toast("ຄັດລອກແລ້ວ");}
   catch(_){const t=$("#exText");t.focus();t.select();t.setSelectionRange(0,t.value.length);try{if(document.execCommand("copy"))toast("ຄັດລອກແລ້ວ");else toast("ກົດຄັດລອກຂໍ້ຄວາມ");}catch(e){toast("ກົດຄັດລອກຂໍ້ຄວາມ");}}
 };
 $("#btnExDown").onclick=exDownload;
 $("#btnExPrint").onclick=()=>{
-  if(!exState) return;
+  if(!validExport()) return;
   $("#sheetprint").innerHTML=exState.previews.map(u=>`<img src="${u}" alt="">`).join("");
   const imgs=[...$("#sheetprint").querySelectorAll("img")];
-  Promise.all(imgs.map(im=>im.complete?1:new Promise(r=>{im.onload=im.onerror=r;}))).then(()=>setTimeout(()=>print(),80));
+  Promise.all(imgs.map(im=>im.complete?1:new Promise(r=>{im.onload=im.onerror=r;}))).then(()=>setTimeout(()=>{if(validExport())print();},80));
 };
 const closeEx=()=>$("#exsheet").classList.remove("on");
 $("#btnExClose").onclick=closeEx;
@@ -1361,19 +1359,30 @@ function refreshRecorders(){
   staff=[...recorders.filter(r=>typeof r.name==="string"&&r.name).map(r=>({...r,email:r.name,isRecorder:true}))];
   const sel=$("#recorder"), active=staff.filter(s=>s.active!==false&&s.email);
   sel.innerHTML='<option value="">ເລືອກຊື່</option>'+active.map(s=>`<option value="${esc(s.email)}">${esc(s.name||s.email.split("@")[0])}</option>`).join("");
-  if(active.some(s=>s.email===selectedRecorder))sel.value=selectedRecorder;else sel.value="";
+  expireRecorder();sel.value=selectedRecorder;
+  if($("#recorder-dialog").open){const pick=$("#recorder-pick"),v=pick.value;pick.innerHTML=sel.innerHTML;pick.value=active.some(s=>s.email===v)?v:"";}
   $("#stafflist").innerHTML=staff.length?staff.map(s=>`<div class="item"><span class="meta"><span class="nm">${esc(s.name||s.email.split("@")[0])}</span><span class="sub">${s.active===false?"ປິດໃຊ້ງານ":"ໃຊ້ງານ"}</span></span>${s.isRecorder?`<button class="btn ghost sm" data-rec="${esc(s.id)}">${s.active===false?"ເປີດ":"ປິດ"}</button>`:""}</div>`).join(""):'<p class="hint">ຍັງບໍ່ມີຊື່</p>';
   $("#btnAdd").disabled=!connected;$("#btnSave").disabled=!connected;
   renderAll();
 }
-$("#recorder").onchange=()=>{selectedRecorder=$("#recorder").value;LS.set("souksan_recorder",selectedRecorder);};
+$("#recorder").onchange=()=>setRecorder($("#recorder").value);
+$("#recorder-confirm").onclick=()=>{
+  const v=$("#recorder-pick").value;
+  if(!v||!staff.some(s=>s.email===v&&s.active!==false)){alert("ກະລຸນາເລືອກຊື່ຜູ້ບັນທຶກ");return;}
+  setRecorder(v);$("#recorder-dialog").close();toast("ເລືອກຊື່ແລ້ວ — ກົດດຳເນີນການອີກຄັ້ງ");
+};
+$("#recorder-cancel").onclick=()=>$("#recorder-dialog").close();
+setInterval(expireRecorder,1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)expireRecorder();});
+window.addEventListener("pageshow",expireRecorder);
+window.addEventListener("focus",expireRecorder);
 $("#manage-recorders").onclick=()=>{$('#navAdmin').click();$("#ad-name").focus();};
 $("#btnMakeStaff").onclick=async()=>{
   const nm=$("#ad-name").value.trim();if(!connected)return;
   if(!nm||nm.includes("@")){showErr("#adminerr",{message:"ກະລຸນາໃສ່ຊື່"});return;}
   if(staff.some(s=>(s.name||"").trim().toLowerCase()===nm.toLowerCase())){showErr("#adminerr",{message:"ມີຊື່ນີ້ແລ້ວ"});return;}
   const b=$("#btnMakeStaff");b.disabled=true;
-  try{await addDoc(RECORDERS,{name:nm,active:true,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});selectedRecorder=nm;LS.set("souksan_recorder",selectedRecorder);$("#ad-name").value="";$("#adminerr").classList.remove("on");refreshRecorders();toast("ເພີ່ມຊື່ແລ້ວ");}catch(e){showErr("#adminerr",e);}finally{b.disabled=false;}
+  try{await addDoc(RECORDERS,{name:nm,active:true,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});$("#ad-name").value="";$("#adminerr").classList.remove("on");refreshRecorders();toast("ເພີ່ມຊື່ແລ້ວ");}catch(e){showErr("#adminerr",e);}finally{b.disabled=false;}
 };
 $("#stafflist").onclick=async e=>{const b=e.target.closest("[data-rec]");if(!b||!needRecorder())return;const r=recorders.find(x=>x.id===b.dataset.rec);if(!r)return;if(!confirm("ປ່ຽນສະຖານະຜູ້ບັນທຶກ?"))return;try{await updateDoc(doc(RECORDERS,r.id),{active:r.active===false});}catch(e){toast(writeErr(e));}};
 let signing=false;
