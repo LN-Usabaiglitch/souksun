@@ -50,6 +50,6 @@ export function selectedPeriodData(items,timeline,dates,projOf,who,noProject){
   const counts=days.map(d=>({date:d,count:periodData(items,timeline,d,d,null,projOf,who,noProject).all.length}));
   return {...D,days,counts,d:days[0]||""};
 }
-export function shareCaption(period,total){
-  return ["ລາຍງານລູກຄ້າ — Souksan Real Estate Sole Co., Ltd.", `${period}: ມີລູກຄ້າ ${total} ຄົນ`].join("\n");
+export function shareCaption(period,total,counts=[]){
+  return ["ລາຍງານລູກຄ້າ — Souksan Real Estate Sole Co., Ltd.",period,...counts.map(x=>`ວັນທີ ${x.date}: ລູກຄ້າ ${x.count} ຄົນ`),...(counts.length===1?[]:[`ລູກຄ້າລວມ (ບໍ່ນັບຊ້ຳ): ${total} ຄົນ`])].filter(Boolean).join("\n");
 }
