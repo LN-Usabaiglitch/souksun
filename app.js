@@ -10,7 +10,7 @@ let PROJECTS = [];
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously, setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { periodData, quantityText, plotTotals, eventKind, selectedPeriodData, shareCaption } from "./report-model.js?v=5";
+import { periodData, quantityText, plotTotals, eventKind, selectedPeriodData, shareCaption } from "./report-model.js?v=6";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection,
          addDoc, setDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp,
          arrayUnion, arrayRemove }
@@ -42,7 +42,6 @@ const picOf=e=>"";
 function setRecorder(name){
   selectedRecorder=name||""; recorderUntil=selectedRecorder?Date.now()+RECORDER_TTL:0; recorderVersion++;
   $("#recorder").value=selectedRecorder;
-  if(exState){closeEx();clearExport();}
 }
 function expireRecorder(){
   if(selectedRecorder&&(Date.now()>=recorderUntil||!staff.some(s=>s.email===selectedRecorder&&s.active!==false))){
@@ -826,7 +825,7 @@ function renderDaily(){
   $("#d-proj").innerHTML=barsHTML(B.pj,tot,none)+(B.multi?MULTI_NOTE:"");
   $("#d-source").innerHTML=barsHTML(B.sr,tot,none);
   $("#d-list").innerHTML=D.all.length?D.all.map(it=>custRow(it,{noDate:D.days.length===1,by:D.byOf(it),old:it._new?null:{first:it._first,visit:it._visit}})).join(""):`<div class="empty">${none}</div>`;
-  $("#btnDayPdf").disabled=$("#btnDayImg").disabled=!D.days.length;
+  $("#btnDayPdf").disabled=$("#btnDayImg").disabled=$("#btnDayText").disabled=!D.days.length;
 }
 function shiftDate(n){const d=new Date((dateInput.value||today())+"T12:00:00");d.setDate(d.getDate()+n);dateInput.value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;renderDaily();}
 dateInput.addEventListener("change",renderDaily);
@@ -883,6 +882,10 @@ $("#btnMonPdf").onclick=()=>makeReport("month","pdf");
 $("#btnMonImg").onclick=()=>makeReport("month","png");
 $("#btnDayPdf").onclick=()=>makeReport("day","pdf");
 $("#btnDayImg").onclick=()=>makeReport("day","png");
+$("#btnDayText").onclick=()=>copyReportText("day");
+$("#btnMonText").onclick=()=>copyReportText("month");
+$("#report-text-close").onclick=()=>$("#report-text-dialog").close();
+$("#report-text-copy").onclick=()=>copyReportCaption($("#report-text-value").value);
 
 /* ══════════════════════════════════════════════════════════════
    ລາຍງານ PDF / ຮູບ — ວາດເອງດ້ວຍ canvas (ບໍ່ພຶ່ງໄລບຣາຣີພາຍນອກ)
@@ -1186,26 +1189,51 @@ async function renderPng(R,logo){
    (ແຍກເປັນ 2 ຂັ້ນ ເພາະໂທລະສັບຍອມໃຫ້ແຊຣ໌ໄຟລ໌ໄດ້ສະເພາະຕອນກົດປຸ່ມໂດຍກົງ) */
 const isTouch=()=>{try{return matchMedia("(pointer:coarse)").matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);}catch(_){return false;}};
 const canShareFile=f=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}));}catch(_){return false;}};
+function reportReady(kind){
+  if(!connected){toast("ຖານຂໍ້ມູນຍັງບໍ່ພ້ອມ");return false;}
+  if(kind==="day"&&!chosenDates().length){toast("ກະລຸນາເລືອກວັນທີ");return false;}
+  if(kind!=="day"&&!monthScope().valid){toast("ກວດວັນທີກ່ອນ");return false;}
+  return true;
+}
+function captionFor(R){
+  const days=R.counts||[];
+  const period=days.length>1?"ວັນທີ "+days[0].date+" – "+days.at(-1).date+" ("+days.length+" ວັນທີ່ເລືອກ)":R.period;
+  return shareCaption(period,R.rows.length);
+}
+function copyReportText(kind){
+  if(reportReady(kind)) return copyReportCaption(captionFor(reportData(kind)));
+}
+async function copyReportCaption(value){
+  try{
+    await navigator.clipboard.writeText(value);
+    toast("ຄັດລອກແລ້ວ");
+  }catch(_){
+    const d=$("#report-text-dialog"), t=$("#report-text-value");
+    t.value=value;
+    if(!d.open) d.showModal();
+    t.focus();t.select();t.setSelectionRange(0,t.value.length);
+    try{
+      if(document.execCommand("copy")) toast("ຄັດລອກແລ້ວ");
+    }catch(_){}
+  }
+}
 let exState=null, reportBusy=false;
 async function makeReport(kind,fmt){
-  if(reportBusy||!needRecorder()) return;
-  const version=recorderVersion, reporter=who(actor());
-  if(kind==="day"&&!chosenDates().length){toast("ກະລຸນາເລືອກວັນທີ");return;}
-  if(kind!=="day"&&!monthScope().valid){toast("ກວດວັນທີກ່ອນ");return;}
+  if(reportBusy||!reportReady(kind)) return;
+  const selected=actor();
+  const reporter=selected?who(selected):"";
+  const R={...reportData(kind),reporter};
   const btn=$(kind==="day"?(fmt==="pdf"?"#btnDayPdf":"#btnDayImg"):(fmt==="pdf"?"#btnMonPdf":"#btnMonImg"));
   const label=btn.innerHTML;
   reportBusy=true; btn.disabled=true; btn.textContent="ກຳລັງສ້າງ…";
   try{
     await reportFonts();
     const logo=await reportLogo();
-    if(!sameRecorder(version))throw new Error("ເລືອກຊື່ແລ້ວສ້າງລາຍງານໃໝ່");
-    const R={...reportData(kind),reporter};
     const out=fmt==="pdf"?await renderPdf(R,logo):await renderPng(R,logo);
-    if(!sameRecorder(version)){out.previews.forEach(u=>URL.revokeObjectURL(u));throw new Error("ເລືອກຊື່ແລ້ວສ້າງລາຍງານໃໝ່");}
     const name=R.file+"."+fmt;
     let file;
     try{ file=new File([out.blob],name,{type:out.blob.type}); }catch(_){ file=out.blob; }
-    openExport({file,name,fmt,version,reporter,previews:out.previews,title:R.title+" · "+R.period+(R.sub?" · "+R.sub:""),caption:shareCaption(R.period+(R.sub?" · "+R.sub:""),R.rows.length,R.counts||[])+"\nຜູ້ລາຍງານ: "+reporter});
+    openExport({file,name,fmt,previews:out.previews,title:R.title+" · "+R.period+(R.sub?" · "+R.sub:""),caption:captionFor(R)});
   }catch(e){ console.error(e); toast("ສ້າງລາຍງານບໍ່ໄດ້: "+((e&&e.message)||e)); }
   reportBusy=false; btn.disabled=false; btn.innerHTML=label;
 }
@@ -1232,8 +1260,7 @@ function openExport(st){
   $("#exsheet").classList.add("on");
 }
 function validExport(){
-  if(!needRecorder())return false;
-  if(!exState||exState.version!==recorderVersion){toast("ກະລຸນາສ້າງລາຍງານໃໝ່");return false;}return true;
+  if(!exState){toast("ກະລຸນາສ້າງລາຍງານໃໝ່");return false;}return true;
 }
 function exDownload(){
   if(!validExport()) return;
@@ -1248,10 +1275,8 @@ $("#btnExShare").onclick=async()=>{
   try{ await navigator.share({files:[exState.file],text:exState.caption}); }
   catch(e){ if(e&&e.name==="AbortError") return; exDownload(); }
 };
-$("#btnExCopy").onclick=async()=>{
-  if(!validExport())return;
-  try{await navigator.clipboard.writeText(exState.caption);toast("ຄັດລອກແລ້ວ");}
-  catch(_){const t=$("#exText");t.focus();t.select();t.setSelectionRange(0,t.value.length);try{if(document.execCommand("copy"))toast("ຄັດລອກແລ້ວ");else toast("ກົດຄັດລອກຂໍ້ຄວາມ");}catch(e){toast("ກົດຄັດລອກຂໍ້ຄວາມ");}}
+$("#btnExCopy").onclick=()=>{
+  if(validExport()) return copyReportCaption(exState.caption);
 };
 $("#btnExDown").onclick=exDownload;
 $("#btnExPrint").onclick=()=>{

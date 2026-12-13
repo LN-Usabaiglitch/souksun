@@ -130,6 +130,7 @@
   #souksan-install .si-button:focus-visible { outline: 3px solid #ebaa48; outline-offset: 3px; }
   #souksan-install .si-help { text-align: start; background: #f0f4fa; border-radius: 12px; padding: 10px 12px; }
 </style>
+<style>@media (max-width: 480px){.exrow{flex-wrap:wrap}.exrow .report-text-btn{flex:1 0 100%}}</style>
 </head>
 <body>
 
@@ -266,6 +267,7 @@
           <div class="sale-summary" id="s-sales"></div><div class="exrow">
             <button class="btn" type="button" id="btnMonPdf">📄 ບັນທຶກ PDF</button>
             <button class="btn orange" type="button" id="btnMonImg">🖼 ບັນທຶກຮູບ</button>
+            <button class="btn ghost report-text-btn" type="button" id="btnMonText">ຄັດລອກຂໍ້ຄວາມລາຍງານ</button>
           </div>
         </div>
         <div class="card"><p class="eyebrow">ສະຖານະລູກຄ້າ — ທຽບກັນ</p><div id="bystatus"></div></div>
@@ -302,6 +304,7 @@
           <div class="sale-summary" id="d-sales"></div><div class="exrow">
             <button class="btn" type="button" id="btnDayPdf">📄 ບັນທຶກ PDF</button>
             <button class="btn orange" type="button" id="btnDayImg">🖼 ບັນທຶກຮູບ</button>
+            <button class="btn ghost report-text-btn" type="button" id="btnDayText">ຄັດລອກຂໍ້ຄວາມລາຍງານ</button>
           </div>
         </div>
         <div class="card"><p class="eyebrow">ສະຖານະລູກຄ້າ</p><div id="d-status"></div></div>
@@ -535,6 +538,14 @@
 })();
 </script>
 
-<script type="module" src="app.js?v=7"></script>
+<dialog id="report-text-dialog" aria-labelledby="report-text-title" style="border:0;border-radius:16px;padding:22px;width:min(90vw,480px);box-shadow:0 12px 60px #0005;color:var(--ink)">
+  <h3 id="report-text-title" style="margin:0 0 10px">ຂໍ້ຄວາມລາຍງານ</h3>
+  <textarea class="input" id="report-text-value" rows="4" readonly aria-labelledby="report-text-title"></textarea>
+  <div class="row" style="margin-top:14px">
+    <button class="btn" type="button" id="report-text-copy">ຄັດລອກ</button>
+    <button class="btn ghost" type="button" id="report-text-close">ປິດ</button>
+  </div>
+</dialog>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
