@@ -626,8 +626,24 @@ function resetAddForm() {
   $("#a-source-add").classList.add("hide");
   showDupNote();
 }
+const addFeedback = (() => {
+  const button = $("#btnAdd"), label = button.textContent;
+  const status = document.createElement("p");
+  status.className = "customer-save-status";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-atomic", "true");
+  button.insertAdjacentElement("afterend", status);
+  return (state, message = "") => {
+    button.dataset.saveState = state;
+    button.setAttribute("aria-busy", String(state === "busy"));
+    button.textContent = state === "busy" ? "ກຳລັງບັນທຶກ…" : label;
+    status.dataset.state = state;
+    status.textContent = message;
+  };
+})();
+let addSaving = false;
 $("#btnAdd").onclick = async () => {
-  if (!needRecorder()) return;
+  if (addSaving || !connected || !needRecorder()) return;
   const version = recorderVersion;
   const noPhone = $("#a-nophone").checked;
   const phone = noPhone ? "" : $("#a-phone").value.trim();
@@ -644,12 +660,15 @@ $("#btnAdd").onclick = async () => {
     }
   }
   const b = $("#btnAdd");
+  let confirmed = false;
+  addSaving = true;
   b.disabled = true;
-  const projs = chipsValue("#a-projects", "#a-project-other");
-  const dt = getDate("#a-y", "#a-m", "#a-d");
-  const note = $("#a-note").value.trim();
-  const typedName = $("#a-name").value.trim();
+  addFeedback("busy");
   try {
+    const projs = chipsValue("#a-projects", "#a-project-other");
+    const dt = getDate("#a-y", "#a-m", "#a-d");
+    const note = $("#a-note").value.trim();
+    const typedName = $("#a-name").value.trim();
     const pSt = await pendingPick("status", "#a-status", "#a-status-new");
     if (pSt) {
       addStatus = pSt;
@@ -690,6 +709,8 @@ $("#btnAdd").onclick = async () => {
       }
       if (note) patch.note = (dup.note ? dup.note + "\n" : "") + dt + " — " + note;
       await updateDoc(doc(COL, dup.id), patch);
+      confirmed = true;
+      addFeedback("ok", "ບັນທຶກແລ້ວ ✓");
       toast("ລູກຄ້າເກົ່າ (ຈາກ " + firstDay + ") — ບັນທຶກການຕິດຕໍ່ວັນທີ " + dt + " ແລ້ວ ✓");
     } else {
       const { name, autoNum } = parseName(typedName, nextNum());
@@ -714,13 +735,19 @@ $("#btnAdd").onclick = async () => {
         deleted: false,
         createdAt: serverTimestamp()
       });
+      confirmed = true;
+      addFeedback("ok", "ບັນທຶກແລ້ວ ✓");
       toast("ບັນທຶກແລ້ວ ✓");
     }
     resetAddForm();
   } catch (e) {
-    toast("ບັນທຶກບໍ່ໄດ້: " + (AUTH_ERR[e.code] || e.code || e.message));
+    const message = confirmed ? "ບັນທຶກແລ້ວ · ໂຫຼດລາຍຊື່ໃໝ່ເພື່ອກວດເບິ່ງ" : "ບັນທຶກບໍ່ໄດ້: " + (AUTH_ERR[e.code] || e.code || e.message);
+    addFeedback(confirmed ? "ok" : "error", message);
+    toast(message);
+  } finally {
+    addSaving = false;
+    b.disabled = !connected;
   }
-  b.disabled = false;
 };
 $("#q").addEventListener("input", renderList);
 $("#m-month").addEventListener("change", renderList);
@@ -1961,7 +1988,7 @@ function refreshRecorders() {
     pick.value = active.some((s) => s.email === v) ? v : "";
   }
   $("#stafflist").innerHTML = staff.length ? staff.map((s) => '<div class="item"><span class="meta"><span class="nm">'.concat(esc(s.name || s.email.split("@")[0]), '</span><span class="sub">').concat(s.active === false ? "ປິດໃຊ້ງານ" : "ໃຊ້ງານ", "</span></span>").concat(s.isRecorder ? '<button class="btn ghost sm" data-rec="'.concat(esc(s.id), '">').concat(s.active === false ? "ເປີດ" : "ປິດ", "</button>") : "", "</div>")).join("") : '<p class="hint">ຍັງບໍ່ມີຊື່</p>';
-  $("#btnAdd").disabled = !connected;
+  $("#btnAdd").disabled = !connected || addSaving;
   $("#btnSave").disabled = !connected;
   renderAll();
 }
