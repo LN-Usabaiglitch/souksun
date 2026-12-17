@@ -663,8 +663,12 @@ $("#btnAdd").onclick = async () => {
   let confirmed = false;
   addSaving = true;
   b.disabled = true;
-  addFeedback("busy");
+  addFeedback("busy", "ລໍຖ້າໃຫ້ບັນທຶກແລ້ວກ່ອນແກ້ໄຂ");
+  // Keep the submitted draft fixed while the server may still accept the write.
+  // The button and its live status are siblings, outside the frozen field groups.
+  const fields = Array.from(b.parentElement.children).filter(el => el.matches("label, .f") && !el.inert);
   try {
+    fields.forEach(el => { el.inert = true; });
     const projs = chipsValue("#a-projects", "#a-project-other");
     const dt = getDate("#a-y", "#a-m", "#a-d");
     const note = $("#a-note").value.trim();
@@ -745,6 +749,7 @@ $("#btnAdd").onclick = async () => {
     addFeedback(confirmed ? "ok" : "error", message);
     toast(message);
   } finally {
+    fields.forEach(el => { el.inert = false; });
     addSaving = false;
     b.disabled = !connected;
   }
